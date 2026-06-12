@@ -1,0 +1,14 @@
+# Secrets — never commit
+.env
+.env.*
+
+# Python
+.venv/
+__pycache__/
+*.pyc
+
+# OS
+.DS_Store
+
+# Local demo enablement docs — keep out of the repo
+DEMO_*

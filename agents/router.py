@@ -89,10 +89,12 @@ class RouterAgent:
 
     def _classify(self, question: str) -> tuple[str, dict]:
         """Call Claude to pick route_to_sql or route_to_graph."""
+        # NOTE: `thinking` is intentionally omitted here — the Anthropic API
+        # rejects extended thinking when tool_choice forces tool use, and the
+        # router always forces one of the two routing tools.
         response = self._client.messages.create(
             model=CLAUDE_MODEL,
             max_tokens=1024,
-            thinking={"type": "adaptive"},
             system=ROUTER_SYSTEM,
             tools=ROUTER_TOOLS,
             tool_choice={"type": "any"},

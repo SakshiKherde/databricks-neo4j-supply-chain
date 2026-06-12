@@ -131,7 +131,7 @@ class Neo4jConnector:
                 apo.supplier_id,
                 apo.part_id,
                 COUNT(*)                          AS po_count,
-                AVG(apo.aging_days)               AS avg_delay_days
+                AVG(apo.days_overdue)             AS avg_delay_days
             FROM {CATALOG}.{SCHEMA}.gold_active_purchase_orders apo
             GROUP BY apo.supplier_id, apo.part_id
             LIMIT 2000
@@ -210,17 +210,34 @@ class Neo4jConnector:
 
     def _project_shipment_route(self) -> int:
         """
-        Project: (:Facility)-[:SHIPS_TO]->(:Facility)
-                 (:Shipment)-[:DEPARTS_FROM/ARRIVES_AT]->(:Facility)
-        Source: gold_shipment_pipeline
+        Project: (:Supplier)-[:SHIPS_TO]->(:Facility)
+                 (:Shipment)-[:DEPARTS_FROM]->(:Supplier)
+                 (:Shipment)-[:ARRIVES_AT]->(:Facility)
+        Source: gold_shipment_pipeline, which models supplier->facility shipments
+        (route_key = '<supplier_id>-><facility_id>').
         """
         total = 0
 
-        # Facilities
+        # Supplier (origin) nodes
+        sql_sup = f"""
+            SELECT DISTINCT supplier_id, supplier_name AS name, supplier_country AS country
+            FROM {CATALOG}.{SCHEMA}.gold_shipment_pipeline
+            LIMIT 500
+        """
+        rows = self._sql(sql_sup)
+        total += self._batch_write(
+            rows,
+            """
+            UNWIND $rows AS r
+            MERGE (s:Supplier {id: r.supplier_id})
+            SET s.name = r.name, s.country = r.country
+            """,
+        )
+
+        # Facility (destination) nodes
         sql_fac = f"""
-            SELECT DISTINCT origin_facility_id AS facility_id FROM {CATALOG}.{SCHEMA}.gold_shipment_pipeline
-            UNION
-            SELECT DISTINCT destination_facility_id FROM {CATALOG}.{SCHEMA}.gold_shipment_pipeline
+            SELECT DISTINCT facility_id, facility_name AS name, destination_region AS region
+            FROM {CATALOG}.{SCHEMA}.gold_shipment_pipeline
             LIMIT 200
         """
         rows = self._sql(sql_fac)
@@ -229,15 +246,16 @@ class Neo4jConnector:
             """
             UNWIND $rows AS r
             MERGE (f:Facility {id: r.facility_id})
+            SET f.name = r.name, f.region = r.region
             """,
         )
 
-        # Shipment nodes
+        # Shipment nodes + DEPARTS_FROM / ARRIVES_AT / SHIPS_TO relationships
         sql_shp = f"""
             SELECT
                 shipment_id, carrier, status,
                 delay_days, disruption_severity,
-                origin_facility_id, destination_facility_id,
+                supplier_id, facility_id,
                 route_key
             FROM {CATALOG}.{SCHEMA}.gold_shipment_pipeline
             LIMIT 2000
@@ -253,8 +271,8 @@ class Neo4jConnector:
                 shp.delay_days           = toInteger(r.delay_days),
                 shp.disruption_severity  = r.disruption_severity
             WITH shp, r
-            MATCH (o:Facility {id: r.origin_facility_id})
-            MATCH (d:Facility {id: r.destination_facility_id})
+            MATCH (o:Supplier {id: r.supplier_id})
+            MATCH (d:Facility {id: r.facility_id})
             MERGE (shp)-[:DEPARTS_FROM]->(o)
             MERGE (shp)-[:ARRIVES_AT]->(d)
             MERGE (o)-[rt:SHIPS_TO {carrier: r.carrier}]->(d)

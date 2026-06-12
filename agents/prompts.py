@@ -151,8 +151,8 @@ The graph contains these node types and relationship types:
 Relationships:
 - (:Supplier)-[:SUPPLIES {po_count, avg_delay_days}]->(:Part)
 - (:Part)-[:REQUIRES {quantity, cumulative_quantity, depth}]->(:Part)  [BOM]
-- (:Facility)-[:SHIPS_TO {carrier, route_key}]->(:Facility)
-- (:Shipment)-[:DEPARTS_FROM]->(:Facility)
+- (:Supplier)-[:SHIPS_TO {carrier, route_key}]->(:Facility)
+- (:Shipment)-[:DEPARTS_FROM]->(:Supplier)
 - (:Shipment)-[:ARRIVES_AT]->(:Facility)
 
 Nodes are projected progressively — the graph grows as new subgraphs are loaded.
